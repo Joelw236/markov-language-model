@@ -1,82 +1,85 @@
 # Architectural and Mathematical Documentation
 
-## 1. System Overview
+## System Overview
 
-This project implements an **Order-\(N\) Markov language model** together with a graph-theoretic analysis of its learned state space. It is divided into two independent components:
+This project implements an **Order-$N$ Markov language model** together with a graph-theoretic analysis of its learned state space.
 
-1. **Training & Text Generation Engine (C++)**
-   - Parses and normalizes a text corpus.
-   - Constructs an Order-\(N\) Markov model.
-   - Stores transition frequencies in a sparse data structure.
-   - Caches the learned model on disk to avoid rebuilding.
-   - Generates text using weighted random sampling.
+The project consists of two independent components.
 
-2. **Graph Analysis Engine (Python)**
-   - Reads the cached model.
-   - Constructs the corresponding directed state graph.
-   - Computes structural graph properties such as strongly connected components, sink states, branching factor and node centrality.
+### C++: Training & Text Generation
+
+- parses and normalizes a text corpus
+- constructs an Order-$N$ Markov model
+- stores transition frequencies in a sparse data structure
+- caches the learned model on disk
+- generates text using weighted random sampling
+
+### Python: Graph Analysis
+
+- reads the cached model
+- constructs the corresponding directed state graph
+- computes structural graph properties
+- analyzes strongly connected components
+- analyzes sink states
+- computes branching factors and node centrality
 
 ---
 
-# 2. Mathematical Model
+## Mathematical Model
 
 A first-order Markov chain satisfies the Markov property
 
 $$
-P(X_{t+1}\mid X_t,X_{t-1},\dots,X_0)
+P(X_{t+1}\mid X_t,X_{t-1},\ldots,X_0)
 =
 P(X_{t+1}\mid X_t).
 $$
 
-Natural language depends on more than one previous word, therefore we extend the state space.
+Natural language depends on more than one previous word, so the state space is enlarged.
 
-For an Order-\(N\) model, one state is defined as
+For an Order-$N$ model, one state is
 
 $$
-S_t
-=
-(W_{t-N+1},\dots,W_t),
+S_t=(W_{t-N+1},\ldots,W_t),
 $$
 
-where each \(W_i\) denotes one token.
+where each $W_i$ denotes one token.
 
 Instead of conditioning on a single word, the model estimates
 
 $$
 P(W_{t+1}\mid S_t)
 =
-P(W_{t+1}\mid W_{t-N+1},\dots,W_t).
+P(W_{t+1}\mid W_{t-N+1},\ldots,W_t).
 $$
 
-After sampling the next word, the history window advances by one position,
+After generating the next word, the history window shifts by one position,
 
 $$
 S_{t+1}
 =
-(W_{t-N+2},\dots,W_t,W_{t+1}).
+(W_{t-N+2},\ldots,W_t,W_{t+1}).
 $$
 
-Thus the process again satisfies the ordinary Markov property, but on an enlarged state space.
+The resulting process again satisfies the Markov property, now on the enlarged state space.
 
 ---
 
-# 3. Sparse Transition Representation
+## Sparse Transition Representation
 
-If the vocabulary contains \(V\) unique words, the number of possible states equals
-
-$$
-|\mathcal S|
-=
-V^N.
-$$
-
-A complete transition matrix over all states would therefore have size
+If the vocabulary contains $V$ unique words, the number of possible states is
 
 $$
-V^N \times V^N,
+|\mathcal{S}|=V^N.
 $$
 
-which becomes computationally infeasible even for moderate values of \(N\).
+A full transition matrix would therefore contain
+
+$$
+V^N \times V^N
+$$
+
+entries, which quickly becomes computationally infeasible.
 
 Instead, the implementation stores **only observed transitions** using
 
@@ -91,61 +94,61 @@ $$
 S_t,
 $$
 
-while the inner map stores every observed successor word together with its frequency
+while the inner map stores every observed successor together with its frequency
 
 $$
 c(S_t,w).
 $$
 
-Only transitions that actually occur inside the corpus consume memory.
+Only transitions appearing in the corpus consume memory.
 
 ---
 
-# 4. Transition Probabilities
+## Transition Probabilities
 
-The model does not explicitly store probabilities.
-
-Instead, it stores frequency counts
+The model stores frequency counts
 
 $$
-c(S,w).
+c(S,w)
 $$
 
-During generation these counts are normalized implicitly:
+instead of probabilities.
+
+During generation they are normalized implicitly,
 
 $$
 P(w\mid S)
 =
 \frac{c(S,w)}
-{\sum_{v}c(S,v)}.
+{\sum_v c(S,v)}.
 $$
 
-The next word is then sampled according to this empirical probability distribution using weighted random sampling.
+The next word is then drawn using weighted random sampling.
 
 ---
 
-# 5. Model Caching
+## Model Caching
 
-Building the transition model requires scanning the complete corpus and tokenizing every word.
+Training requires scanning the entire corpus and tokenizing every word.
 
-To avoid repeating this expensive preprocessing step, the learned model is cached as
+To avoid rebuilding the model every time, it is cached in the format
 
-```
+```text
 State<TAB>NextWord<TAB>Count
 ```
 
-Example
+Example:
 
-```
+```text
 the cat    sat    17
 the cat    slept  4
 ```
 
-Future executions load the cached model directly instead of rebuilding it from the original corpus.
+Future executions load this cached model directly.
 
 ---
 
-# 6. Graph Representation
+## Graph Representation
 
 The cached model naturally defines a directed graph
 
@@ -155,23 +158,23 @@ $$
 
 Each vertex corresponds to one Markov state.
 
-Each directed edge represents one observed transition between two consecutive states.
+Each directed edge represents one observed transition between consecutive states.
 
-For the state
+Example
 
-```
+```text
 the black cat
 ```
 
 followed by
 
-```
+```text
 sat
 ```
 
-the successor state becomes
+produces the successor state
 
-```
+```text
 black cat sat
 ```
 
@@ -179,103 +182,96 @@ by shifting the history window one position.
 
 ---
 
-# 7. Graph Analysis
+## Graph Analysis
 
-The Python component analyzes the topology of the generated state graph.
-
-## 7.1 Strongly Connected Components
+### Strongly Connected Components
 
 Strongly connected components are computed using NetworkX.
 
-A component is considered **closed** if none of its vertices has an outgoing edge leaving the component.
+A component is called **closed** if none of its vertices has an outgoing edge leaving the component.
 
-Closed components correspond to closed communicating classes in the observed transition graph.
-
----
-
-## 7.2 Sink States
-
-Many sentence-final states possess no outgoing edges because the training corpus ends at that point.
-
-Graph-theoretically these are **sink nodes** with
-
-$$
-\deg_{out}(v)=0.
-$$
-
-They represent natural termination points of the observed corpus.
-
-During text generation the program simply performs a random restart whenever such a state is encountered.
+These correspond to closed communicating classes of the observed Markov graph.
 
 ---
 
-## 7.3 Average Branching Factor
+### Sink States
 
-The average branching factor is defined as
+Many sentence-final states have no outgoing edges because the corpus ends there.
+
+Graph-theoretically these are sink nodes satisfying
 
 $$
-\frac1{|V|}
+\deg_{\mathrm{out}}(v)=0.
+$$
+
+During generation the program performs a random restart whenever such a state is encountered.
+
+---
+
+### Average Branching Factor
+
+The average branching factor is
+
+$$
+\frac{1}{|V|}
 \sum_{v\in V}
-\deg_{out}(v).
+\deg_{\mathrm{out}}(v).
 $$
 
-It measures the average number of distinct continuations available from one state.
+It measures the average number of possible continuations from one state.
 
-Lower values indicate that many states admit only a few possible continuations.
+Lower values indicate that many states admit only a few continuations.
 
 ---
 
-## 7.4 In-Degree Analysis
+### In-Degree Analysis
 
 The in-degree of a node counts how many different predecessor states transition into it.
 
-States with particularly high in-degree often correspond to frequently recurring linguistic contexts that can be reached from many different histories.
+Nodes with high in-degree often correspond to frequently recurring linguistic contexts.
 
-The analysis reports the five highest-ranked nodes according to their in-degree.
+The analysis reports the five highest-ranked nodes.
 
 ---
 
-# 8. Computational Complexity
+## Computational Complexity
 
 Let
 
-- \(T\) denote the number of tokens,
-- \(M\) the number of observed transitions.
+- $T$ denote the number of tokens.
+- $M$ denote the number of observed transitions.
 
-Training
+Training:
 
 $$
 O(T)
 $$
 
-Memory
+Memory:
 
 $$
 O(M)
 $$
 
-Model Loading
+Model loading:
 
 $$
 O(M)
 $$
 
-Each generation step requires
+Each generation step requires computing the total transition weight and sampling one successor.
 
-- computing the total transition weight,
-- sampling one successor,
-
-resulting in time proportional to the number of outgoing transitions of the current state.
+Its running time is therefore proportional to the out-degree of the current state.
 
 ---
 
-# 9. Summary
+## Summary
 
 This project combines
 
-- an efficient sparse Order-\(N\) Markov language model,
-- persistent model caching,
-- weighted probabilistic text generation,
-- and graph-theoretic analysis of the learned state space.
+- an efficient sparse Order-$N$ Markov language model
+- persistent model caching
+- weighted probabilistic text generation
+- graph-theoretic analysis of the learned state space
 
-Rather than analyzing the language model only probabilistically, the Python component additionally studies its structural properties through the induced directed graph, providing insights into connectivity, branching behavior, terminal states and frequently recurring linguistic contexts.
+Rather than analyzing the language model only probabilistically, the Python component additionally studies the induced directed graph, providing insight into connectivity, branching behavior, terminal states, and frequently recurring linguistic contexts.
