@@ -27,39 +27,25 @@ The project consists of two independent components.
 
 ## Mathematical Model
 
-A first-order Markov chain satisfies the Markov property
+A first-order Markov chain satisfies the Markov property:
 
-$$
-P(X_{t+1}\mid X_t,X_{t-1},\ldots,X_0)
-=
-P(X_{t+1}\mid X_t).
-$$
+$$P(X_{t+1} \mid X_t, X_{t-1}, \ldots, X_0) = P(X_{t+1} \mid X_t)$$
 
 Natural language depends on more than one previous word, so the state space is enlarged.
 
-For an Order-$N$ model, one state is
+For an Order-$N$ model, one state is:
 
-$$
-S_t=(W_{t-N+1},\ldots,W_t),
-$$
+$$S_t = (W_{t-N+1}, \ldots, W_t)$$
 
 where each $W_i$ denotes one token.
 
-Instead of conditioning on a single word, the model estimates
+Instead of conditioning on a single word, the model estimates:
 
-$$
-P(W_{t+1}\mid S_t)
-=
-P(W_{t+1}\mid W_{t-N+1},\ldots,W_t).
-$$
+$$P(W_{t+1} \mid S_t) = P(W_{t+1} \mid W_{t-N+1}, \ldots, W_t)$$
 
-After generating the next word, the history window shifts by one position,
+After generating the next word, the history window shifts by one position:
 
-$$
-S_{t+1}
-=
-(W_{t-N+2},\ldots,W_t,W_{t+1}).
-$$
+$$S_{t+1} = (W_{t-N+2}, \ldots, W_t, W_{t+1})$$
 
 The resulting process again satisfies the Markov property, now on the enlarged state space.
 
@@ -70,7 +56,7 @@ The resulting process again satisfies the Markov property, now on the enlarged s
 If the vocabulary contains $V$ unique words, the number of possible states is
 
 $$
-|\mathcal{S}|=V^N.
+|\mathcal{S}| = V^N
 $$
 
 A full transition matrix would therefore contain
@@ -84,21 +70,10 @@ entries, which quickly becomes computationally infeasible.
 Instead, the implementation stores **only observed transitions** using
 
 ```cpp
-unordered_map<string,
-    unordered_map<string,int>>
+unordered_map<string, unordered_map<string, int>>
 ```
 
-The outer map represents one history state
-
-$$
-S_t,
-$$
-
-while the inner map stores every observed successor together with its frequency
-
-$$
-c(S_t,w).
-$$
+The outer map represents one history state $S_t$, while the inner map stores every observed successor together with its frequency $c(S_t,w)$.
 
 Only transitions appearing in the corpus consume memory.
 
@@ -106,21 +81,12 @@ Only transitions appearing in the corpus consume memory.
 
 ## Transition Probabilities
 
-The model stores frequency counts
+The model stores frequency counts $c(S,w)$ instead of probabilities.
+
+During generation they are normalized implicitly:
 
 $$
-c(S,w)
-$$
-
-instead of probabilities.
-
-During generation they are normalized implicitly,
-
-$$
-P(w\mid S)
-=
-\frac{c(S,w)}
-{\sum_v c(S,v)}.
+P(w \mid S)=\frac{c(S,w)}{\sum_v c(S,v)}
 $$
 
 The next word is then drawn using weighted random sampling.
@@ -153,14 +119,14 @@ Future executions load this cached model directly.
 The cached model naturally defines a directed graph
 
 $$
-G=(V,E).
+G=(V,E)
 $$
 
 Each vertex corresponds to one Markov state.
 
 Each directed edge represents one observed transition between consecutive states.
 
-Example
+Example:
 
 ```text
 the black cat
@@ -201,7 +167,7 @@ Many sentence-final states have no outgoing edges because the corpus ends there.
 Graph-theoretically these are sink nodes satisfying
 
 $$
-\deg_{\mathrm{out}}(v)=0.
+\deg_{\mathrm{out}}(v)=0
 $$
 
 During generation the program performs a random restart whenever such a state is encountered.
@@ -215,7 +181,7 @@ The average branching factor is
 $$
 \frac{1}{|V|}
 \sum_{v\in V}
-\deg_{\mathrm{out}}(v).
+\deg_{\mathrm{out}}(v)
 $$
 
 It measures the average number of possible continuations from one state.
